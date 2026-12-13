@@ -36,78 +36,61 @@ def stats(window_means, conditions):
 
     return t_stat, p_value
 
+def rms_summary(cond_evokeds, picks):
+    """RMS across sensors per participant, then mean and SEM across participants."""
+    data = np.stack([evoked.get_data(picks=picks) for evoked in cond_evokeds])
+    # participants x sensors x time -> participants x time
+    participant_rms = np.sqrt(np.mean(data**2, axis=1))
+    average = participant_rms.mean(axis=0)
+    if len(participant_rms) > 1:
+        sem = participant_rms.std(axis=0, ddof=1) / np.sqrt(len(participant_rms))
+    else:
+        sem = np.zeros_like(average)
+    return average, sem
+
+
 def plot_results(evokeds, picks, region, highlighted_windows, savepath=None):
 
     colours = ["steelblue", "goldenrod"]
     conditions = list(evokeds.keys())
     condition_labels = dict(zip(conditions, ("Unaware", "Aware")))
-    fig, ax = plt.subplots(figsize=(8,5), dpi=300)
+    fig, ax = plt.subplots(figsize=(8, 5), dpi=300)
 
-    max_abs_amplitude = 0.0
+    # Shared y-limit across both regions and both conditions
+    max_amplitude = 0.0
     for scale_picks in (VAN_EVOKED_SENSORS, P3A_EVOKED_SENSORS):
         for cond_evokeds in evokeds.values():
-            data = np.stack([
-                evoked.get_data(picks=scale_picks)
-                for evoked in cond_evokeds
-            ])
-            participant_evokeds = data.mean(axis=1)
-            grandaverage_evoked = participant_evokeds.mean(axis=0)
-            if len(participant_evokeds) > 1:
-                sem = participant_evokeds.std(axis=0, ddof=1) / np.sqrt(
-                    len(participant_evokeds)
-                )
-            else:
-                sem = np.zeros_like(grandaverage_evoked)
-            max_abs_amplitude = max(
-                max_abs_amplitude,
-                np.max(np.abs(grandaverage_evoked) + sem),
-            )
-    y_limit = max_abs_amplitude * 1.05
+            average, sem = rms_summary(cond_evokeds, scale_picks)
+            max_amplitude = max(max_amplitude, np.max(average + sem))
+    y_limit = max_amplitude * 1.05
 
     window_colours = ["#d9e2ec", "#f4d7cf"]
     for (window_label, tmin, tmax), colour in zip(highlighted_windows, window_colours):
         ax.axvspan(tmin, tmax, color=colour, alpha=0.65, label=window_label, zorder=0)
 
-    # Plot grand-average ERFs
+    # Plot grand-average RMS
     for i, (cond, cond_evokeds) in enumerate(evokeds.items()):
         times = cond_evokeds[0].times
-
-        data = np.stack([
-            evoked.get_data(picks=picks)
-            for evoked in cond_evokeds
-        ])
-        # Shape: participants x sensors x time
-        participant_evokeds = data.mean(axis=1)
-        grandaverage_evoked = participant_evokeds.mean(axis=0)
-        if len(participant_evokeds) > 1:
-            sem = participant_evokeds.std(axis=0, ddof=1) / np.sqrt(
-                len(participant_evokeds)
-            )
-        else:
-            sem = np.zeros_like(grandaverage_evoked)
+        average, sem = rms_summary(cond_evokeds, picks)
+        colour = colours[i % len(colours)]
 
         ax.fill_between(
             times,
-            grandaverage_evoked - sem,
-            grandaverage_evoked + sem,
-            color=colours[i % len(colours)],
+            average - sem,
+            average + sem,
+            color=colour,
             alpha=0.2,
             linewidth=0,
         )
-        ax.plot(
-            times,
-            grandaverage_evoked,
-            label=condition_labels[cond],
-            color=colours[i % len(colours)]
-        )
+        ax.plot(times, average, label=condition_labels[cond], color=colour)
 
     ax.axvline(0, color="black", linestyle="--", linewidth=0.8)
     ax.set(
         xlabel="Time (s)",
-        ylabel="Amplitude",
+        ylabel="RMS amplitude (T)",
         title=f"Grand-average ERF ({region})"
     )
-    ax.set_ylim(-y_limit, y_limit)
+    ax.set_ylim(0, y_limit)
     ax.legend()
 
     # Create a small inset in the lower-right corner
@@ -150,13 +133,12 @@ def plot_results(evokeds, picks, region, highlighted_windows, savepath=None):
     )
 
     ax_inset.set_title("Sensors", fontsize=8)
-        
+
     # Aesthetics: remove top and right spines
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
 
     fig.tight_layout()
-    
 
     if savepath is not None:
         fig.savefig(savepath, dpi=300, bbox_inches="tight")
@@ -164,9 +146,6 @@ def plot_results(evokeds, picks, region, highlighted_windows, savepath=None):
     plt.show()
 
     return fig
-
-
-
 
 if __name__ == "__main__":
 
@@ -198,12 +177,13 @@ if __name__ == "__main__":
             P3A_occ_data = evoked[0].get_data(picks=VAN_EVOKED_SENSORS, tmin=P3A_EVOKED_TMIN, tmax=P3A_EVOKED_TMAX)
             P3A_fro_data = evoked[0].get_data(picks=P3A_EVOKED_SENSORS, tmin=P3A_EVOKED_TMIN, tmax=P3A_EVOKED_TMAX)
 
-            # Mean across sensors and time points
-            VAN_occ_mean_amplitude = VAN_occ_data.mean()
-            VAN_fro_mean_amplitude = VAN_fro_data.mean()
+            # RMS across sensors and time points
+           
+            VAN_occ_mean_amplitude =  np.sqrt(np.mean(VAN_occ_data**2))
+            VAN_fro_mean_amplitude =  np.sqrt(np.mean(VAN_fro_data**2))
 
-            P3A_occ_mean_amplitude = P3A_occ_data.mean()
-            P3A_fro_mean_amplitude = P3A_fro_data.mean()
+            P3A_occ_mean_amplitude = np.sqrt(np.mean(P3A_occ_data**2))
+            P3A_fro_mean_amplitude = np.sqrt(np.mean(P3A_fro_data**2))
 
 
             VAN_occ_window_means[cond].append(VAN_occ_mean_amplitude)
@@ -313,6 +293,36 @@ if __name__ == "__main__":
             replace=True,
     )
     plt.close(fig_ga)
+
+    evoked_mag_aw = ga[EVOKED_CONDS[1]].copy().pick("mag")
+    evoked_mag_unaw = ga[EVOKED_CONDS[0]].copy().pick("mag")
+
+    evoked_gr_aw = ga[EVOKED_CONDS[1]].copy().pick("grad")
+    evoked_gr_unaw = ga[EVOKED_CONDS[0]].copy().pick("grad")
+
+    fig_whole_head_aw = mne.viz.plot_evoked_topo(evoked_mag_aw)
+    report.add_figure(fig_whole_head_aw, title="Whole-Head ERFs of Aware Conditon",
+                    caption="",
+                    section=sectiontopo, replace=True)
+    plt.close(fig_whole_head_aw)
+
+    fig_whole_head_unaw = mne.viz.plot_evoked_topo(evoked_mag_unaw)
+    report.add_figure(fig_whole_head_unaw, title="Whole-Head ERFs of Unaware Conditon",
+                    caption="",
+                    section=sectiontopo, replace=True)
+    plt.close(fig_whole_head_unaw)
+
+    fig_whole_head_unaw_gr = mne.viz.plot_evoked_topo(evoked_gr_unaw)
+    report.add_figure(fig_whole_head_unaw_gr, title="Whole-Head ERFs of Unaware Conditon (grad)",
+                    caption="",
+                    section=sectiontopo, replace=True)
+    plt.close(fig_whole_head_unaw_gr)
+
+    fig_whole_head_aw_gr = mne.viz.plot_evoked_topo(evoked_gr_aw)
+    report.add_figure(fig_whole_head_aw_gr, title="Whole-Head ERFs of Aware Conditon (grad)",
+                    caption="",
+                    section=sectiontopo, replace=True)
+    plt.close(fig_whole_head_aw_gr)
 
     report.add_html(VAN_occ_stats.to_html(index = False), title = "Early Occipital T-Test Results", replace = "true")
     report.add_html(VAN_fro_stats.to_html(index = False), title = "Early Frontal T-Test Results", replace = "true")

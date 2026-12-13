@@ -131,7 +131,8 @@ if __name__ == "__main__":
                 pipeline_regress_out_no_print, 
                 X_with_contrast, 
                 pas_score, 
-                cv=kfold
+                cv=kfold,
+                scoring="roc_auc"
                 )
                 
             scores[:, t] = scores_t
@@ -178,7 +179,8 @@ if __name__ == "__main__":
         linewidth=0)
 
     # Aesthetics
-    ax.set_ylabel("Accuracy (%)")
+    #ax.set_ylabel("Accuracy (%)")
+    ax.set_ylabel("Decoding Accuracy (AUC)")
     ax.set_xlabel("Time (s)")
     ax.axvline(0, color="grey", linestyle="--", label="Stimulus presentation")
     ax.axhline(50, color="grey", linestyle=":", linewidth=1, label="Chance level")

@@ -124,7 +124,8 @@ def plot_subject_means(subject_data, times, title, save_path=None):
         alpha=0.2, 
         linewidth=0)
 
-    ax.set_ylabel("Balanced accuracy (%)")
+    #ax.set_ylabel("Balanced accuracy (%)")
+    ax.set_ylabel("Decoding Accuracy (AUC)")
     ax.set_xlabel("Time (s)")
     ax.axvline(0, color="grey", linestyle="--", label="Stimulus presentation")
     ax.axhline(50, color="grey", linestyle=":", linewidth=1, label="Chance level")
@@ -186,7 +187,8 @@ if __name__ == "__main__":
             X_with_contrast = np.column_stack([X_src[:, :, t], contrast])
             scores[:, t] = cross_val_score(
                 pipeline_source, X_with_contrast, y, cv=kfold,
-                scoring="balanced_accuracy", n_jobs=-1,
+                #scoring="balanced_accuracy", n_jobs=-1,
+                scoring="roc_auc"
             )
 
         subject_data_src.append(scores)

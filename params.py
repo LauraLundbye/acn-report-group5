@@ -70,8 +70,10 @@ RANDOM_STATE = 42
 ICA_DECIM = 10
 
 ## EVOKEDS
-EVOKED_CONDS = ["subjective_response == 1", "subjective_response in [2, 3, 4]"]
+#EVOKED_CONDS = ["subjective_response == 1", "subjective_response in [2, 3, 4]"]
 CONTRAST = {"PAS1": [1], "PAS234": [2, 3, 4]}
+EVOKED_CONDS = list(CONTRAST)
+
 
 #EVOKED_REJECT
 VAN_EVOKED_TMIN = 0.132
