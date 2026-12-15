@@ -1,0 +1,82 @@
+---
+title: "Make behaviour file"
+output: html_document
+---
+
+Puts the behavioural data from all participants into one file, which is merged with the MEG epochs in Python.
+
+```{r}
+library(tidyverse)
+```
+
+Load the data
+
+```{r}
+files <- list.files("data/behaviour", pattern = "_experiment_data\\.csv$", full.names = TRUE)
+
+# the participant id is the first part of the file name
+load_participant <- function(file) {
+  read_csv(file, show_col_types = FALSE) |>
+    select(staircase_number, trial_number, target_type, target_contrast, objective_response,
+           objective_response_time_ms, subjective_response, subjective_response_time_ms) |>
+    mutate(sid = str_extract(basename(file), "^[0-9]+"))
+}
+
+trials <- map_dfr(files, load_participant)
+```
+
+Accuracy, PAS and which trials to keep. The response times are in seconds even though the columns are called ms.
+
+```{r}
+trials <- trials |>
+  mutate(
+    correct = as.integer(objective_response == target_type),
+    pas = subjective_response,
+    rt_obj = objective_response_time_ms,
+    trial_global = staircase_number * (max(trial_number) + 1) + trial_number,
+    keep = rt_obj >= 0.15 & rt_obj <= 6 & subjective_response_time_ms <= 6
+  )
+```
+
+Contrast bins for each participant. If a lot of the trials are at the lowest contrast they get their own bin.
+
+```{r}
+quantile_bins <- function(x, k) {
+  breaks <- unique(quantile(x, seq(0, 1, length.out = k + 1)))
+  cut(x, breaks, include.lowest = TRUE, labels = FALSE)
+}
+
+contrast_bins <- function(x, k = 5) {
+  lowest <- x == min(x)
+  if (mean(lowest) <= 1 / k) {
+    return(quantile_bins(x, k))
+  }
+  bins <- rep(1, length(x))
+  bins[!lowest] <- 1 + quantile_bins(x[!lowest], k - 1)
+  bins
+}
+```
+
+z-score within each participant, only using the trials we keep
+
+```{r}
+kept_trials <- trials |>
+  filter(keep) |>
+  group_by(sid) |>
+  mutate(
+    z_logc = c(scale(log10(target_contrast))),
+    z_logrt = c(scale(log(rt_obj))),
+    cbin = contrast_bins(target_contrast)
+  ) |>
+  ungroup() |>
+  select(sid, staircase_number, trial_number, z_logc, z_logrt, cbin)
+```
+
+Save
+
+```{r}
+trials |>
+  select(sid, staircase_number, trial_number, trial_global, target_contrast, correct, pas, rt_obj, keep) |>
+  left_join(kept_trials, by = c("sid", "staircase_number", "trial_number")) |>
+  write_csv("behaviour_output/behaviour_trials.csv")
+```
